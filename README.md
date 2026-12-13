@@ -28,8 +28,8 @@ Use a local test account and sample data while the application is under developm
 ### 1. Clone the project
 
 ```sh
-git clone https://github.com/80Sourav/Gen-Ai-Project.git
-cd Gen-Ai-Project
+git clone https://github.com/80Sourav/ResumeLensAi.git
+cd ResumeLensAi
 ```
 
 ### 2. Configure the backend
