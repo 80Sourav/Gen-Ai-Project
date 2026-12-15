@@ -202,7 +202,25 @@ $font-stack:     system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Robot
     gap: 0.5rem;
 }
 
+.remove-resume, .resume-error {
+    color: $accent-alt;
+    font-size: 0.875rem;
+    margin: 0;
+}
+
+.remove-resume {
+    background: none;
+    border: none;
+    cursor: pointer;
+    align-self: flex-start;
+    padding: 0.25rem 0;
+    text-decoration: underline;
+}
+
 .dropzone {
+    width: 100%;
+    font: inherit;
+    overflow-wrap: anywhere;
     display: flex;
     flex-direction: column;
     align-items: center;

@@ -3,6 +3,8 @@ import "../style/home.scss"
 import { useInterview } from '../hooks/useInterview.js'
 import { useNavigate } from 'react-router'
 
+const MAX_RESUME_SIZE = 5 * 1024 * 1024
+
 const Home = () => {
 
     const { loading, generateReport,reports } = useInterview()
@@ -10,10 +12,36 @@ const Home = () => {
     const [ selfDescription, setSelfDescription ] = useState("")
     const resumeInputRef = useRef()
 
+    const [resumeFile, setResumeFile] = useState(null)
+    const [resumeError, setResumeError] = useState("")
+
+    const [showProfileError, setShowProfileError] = useState(false)
+
+    const selectResume = (files) => {
+        if (!files.length) return
+
+        const file = files[0]
+        let error = ""
+        if (files.length !== 1) {
+            error = "Choose one resume at a time."
+        } else if (!/\.(pdf|docx)$/i.test(file.name)) {
+            error = "Choose a PDF or DOCX file."
+        } else if (file.size > MAX_RESUME_SIZE) {
+            error = "Choose a file no larger than 5 MB."
+        }
+
+        setShowProfileError(false)
+        setResumeError(error)
+        setResumeFile(error ? null : file)
+    }
+
     const navigate = useNavigate()
 
     const handleGenerateReport = async () => {
-        const resumeFile = resumeInputRef.current.files[ 0 ]
+        if (!resumeFile && !selfDescription.trim()) {
+            setShowProfileError(true)
+            return
+        }
         const data = await generateReport({ jobDescription, selfDescription, resumeFile })
         navigate(`/interview/${data._id}`)
     }
@@ -75,14 +103,43 @@ const Home = () => {
                                 Upload Resume
                                 <span className='badge badge--best'>Best Results</span>
                             </label>
-                            <label className='dropzone' htmlFor='resume'>
+                            <input
+                                ref={resumeInputRef}
+                                hidden type='file' id='resume' name='resume' accept='.pdf,.docx'
+                                onChange={(event) => {
+                                    selectResume(event.target.files)
+                                    event.target.value = ""
+                                }}
+                            />
+                            <button
+                                type='button'
+                                className='dropzone'
+                                onClick={() => resumeInputRef.current.click()}
+                                onDragOver={(event) => event.preventDefault()}
+                                onDrop={(event) => {
+                                    event.preventDefault()
+                                    selectResume(event.dataTransfer.files)
+                                }}
+                            >
                                 <span className='dropzone__icon'>
                                     <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 16 12 12 8 16" /><line x1="12" y1="12" x2="12" y2="21" /><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3" /></svg>
                                 </span>
-                                <p className='dropzone__title'>Click to upload or drag &amp; drop</p>
-                                <p className='dropzone__subtitle'>PDF or DOCX (Max 5MB)</p>
-                                <input ref={resumeInputRef} hidden type='file' id='resume' name='resume' accept='.pdf,.docx' />
-                            </label>
+                                <span className='dropzone__title' aria-live='polite'>
+                                    {resumeFile ? resumeFile.name : "Click to upload or drag & drop"}
+                                </span>
+                                <span className='dropzone__subtitle'>
+                                    {resumeFile && "Click to replace · "}PDF or DOCX (max 5 MB)
+                                </span>
+                            </button>
+                            {resumeFile && (
+                                <button type='button' className='remove-resume' onClick={() => setResumeFile(null)}>
+                                    Remove resume
+                                </button>
+                            )}
+                            {showProfileError && !selfDescription.trim() && !resumeError && (
+                                <p className='resume-error' role='alert'>Choose a resume or enter a self-description.</p>
+                            )}
+                            {resumeError && <p className='resume-error' role='alert'>{resumeError}</p>}
                         </div>
 
                         {/* OR Divider */}
