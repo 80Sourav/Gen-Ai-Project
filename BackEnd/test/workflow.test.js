@@ -74,7 +74,8 @@ test('a Groq JSON failure triggers one validated retry within the same deadline'
     assert.doesNotMatch(JSON.stringify(retry.body), /private rejected output/)
     assert.doesNotMatch(JSON.stringify(warn.mock.calls[0].arguments), /private rejected output|Node.js/)
     assert.equal(report.preparationPlan[0].day, 1)
-    assert.deepEqual(report.resume, sample.resume)
+    assert.equal(report.resume.name, sample.resume.name)
+    assert.deepEqual(report.resume.sections[0].items, sample.resume.sections[0].items)
 })
 
 test('unrelated provider failures do not spend another request', async t => {
@@ -120,6 +121,74 @@ test('invalid provider output, throttling and timeouts produce actionable failur
     await assert.rejects(analyze({}), { status: 504 })
 })
 
+function structuredResume() {
+    return {
+        ...sample.resume,
+        contact: 'test@example.com | +1 202 555 0100 | github.com/example',
+        headline: 'Software Engineering Intern',
+        sections: [
+            { heading: 'Education', label: 'Example College', location: 'Ohio', detail: 'BS in Computer Science', date: 'Expected 2028', items: [] },
+            { heading: 'Technical Skills', items: ['Languages: Java, JavaScript', 'Tools: Git'] },
+            { heading: 'Projects', label: 'Planner', detail: 'Node.js, Express', url: 'https://github.com/example/planner', items: ['Built a scheduling API.'] },
+            { heading: 'Projects', label: 'Catalog', detail: 'React', items: ['Built a search interface.'] },
+            { heading: 'Achievements', items: ['Won the campus coding contest.'] }
+        ]
+    }
+}
+
+test('letter template groups entries, embeds links and retains selectable text', async () => {
+    const { getDocumentProxy, extractLinks, extractText } = await import('unpdf')
+    const bytes = await render({ ...sample, resume: structuredResume() })
+    const document = await getDocumentProxy(new Uint8Array(bytes))
+    try {
+        assert.equal(document.numPages, 1)
+        assert.deepEqual((await document.getPage(1)).view, [0, 0, 612, 792])
+        const { text } = await extractText(document, { mergePages: true })
+        assert.equal(text.match(/PROJECTS/g)?.length, 1)
+        for (const value of ['Example College', 'Expected 2028', 'Planner', 'Catalog', 'JavaScript', 'coding contest']) {
+            assert.ok(text.includes(value), value)
+        }
+        const { links } = await extractLinks(document)
+        assert.deepEqual(links.flat().sort(), [
+            'https://github.com/example', 'https://github.com/example/planner',
+            'mailto:test@example.com', 'tel:+12025550100'
+        ].sort())
+    } finally {
+        await document.loadingTask.destroy()
+    }
+    const extracted = await extract({ originalname: 'template.pdf', buffer: bytes })
+    assert.ok(extracted.includes('https://github.com/example/planner'))
+})
+
+test('long reports continue onto a new page and keep the final item', async () => {
+    const { extractText, extractLinks } = await import('unpdf')
+    const resume = structuredResume()
+    resume.name = 'Łukasz Example'
+    resume.contact = ''
+    resume.sections[2].label = 'Long project title '.repeat(8)
+    resume.sections[2].url = 'javascript:alert(1)'
+    resume.sections[2].items = Array.from({ length: 10 }, (_, i) => 'Entry ' + i + ' ' + 'Technical work. '.repeat(30))
+    const bytes = await render({ ...sample, resume })
+    const { text, totalPages } = await extractText(new Uint8Array(bytes), { mergePages: true })
+    assert.ok(totalPages > 1)
+    assert.ok(text.includes('Łukasz Example'))
+    assert.ok(text.includes('Entry 9'))
+    assert.ok(text.endsWith('coding contest.'))
+    assert.deepEqual((await extractLinks(new Uint8Array(bytes))).links.flat(), [])
+})
+
+test('only source repositories survive generation, including after JSON retry', async t => {
+    process.env.GROQ_API_KEY = 'unit-test'
+    const resume = structuredResume()
+    resume.sections[3].url = 'https://github.com/example/invented'
+    const mock = t.mock.method(globalThis, 'fetch', async () => completion({ ...sample, resume }))
+    mock.mock.mockImplementationOnce(async () => rejectedGeneration())
+    const report = await analyze({ profile: 'Project https://github.com/example/planner', jobDescription: 'SDE' })
+    assert.equal(report.resume.sections[2].url, 'https://github.com/example/planner')
+    assert.equal(report.resume.sections[3].url, '')
+    assert.equal(report.resume.sections[0].date, 'Expected 2028')
+})
+
 test('HTTP workflow with two accounts and isolated MongoDB', {
     skip: !process.env.TEST_MONGO_URI && 'Set TEST_MONGO_URI to run the database integration test'
 }, async t => {
@@ -148,7 +217,7 @@ test('HTTP workflow with two accounts and isolated MongoDB', {
         }
         assert.equal(body.response_format.json_schema.strict, true)
         assert.equal(body.response_format.json_schema.schema.additionalProperties, false)
-        return completion(sample)
+        return completion({ ...sample, resume: structuredResume() })
     })
 
     async function request(path, status, cookie = '', body, method = body ? 'POST' : 'GET') {
@@ -210,6 +279,10 @@ test('HTTP workflow with two accounts and isolated MongoDB', {
     await request(detail, 404, b, null, 'DELETE')
     const report = (await (await request(detail, 200, a)).json()).interviewReport
     assert.equal(report.resume.name, 'Test Candidate')
+    assert.equal(report.resume.sections[0].date, 'Expected 2028')
+    assert.equal(report.resume.sections[2].detail, 'Node.js, Express')
+    assert.equal(report.resume.sections[2].url, '')
+    assert.equal(report.resume.headline, 'Software Engineering Intern')
     assert.equal(report.owner, undefined)
     assert.equal(report.jobDescription, undefined)
     const pdf = await request(download, 200, a, null, 'POST')

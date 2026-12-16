@@ -63,20 +63,57 @@ function Review({ report }) {
     )
 }
 
+function ResumeEntry({ entry }) {
+    const { heading, label, detail, date, location, url, items } = entry
+    const project = /project/i.test(heading)
+    const skills = /\bskills?\b/i.test(heading)
+    const repository = /^https:\/\/github\.com\/[\w-]+\/[\w.-]+$/i.test(url || '')
+    return (
+        <section className="resume-entry">
+            {(label || location || repository || (project && detail)) && (
+                <div className="resume-line">
+                    <span>
+                        <strong>{label}</strong>
+                        {project && detail && <em>{label && " | "}{detail}</em>}
+                    </span>
+                    {location && <span>{location}</span>}
+                    {repository && <a target="_blank" rel="noreferrer" href={url}>GitHub</a>}
+                </div>
+            )}
+            {((detail && !project) || date) && (
+                <div className="resume-line">
+                    <em>{!project && detail}</em><em>{date}</em>
+                </div>
+            )}
+            {skills ? items.map((value, i) => {
+                const split = value.indexOf(":")
+                return split > 0
+                    ? <p key={i}><strong>{value.slice(0, split)}</strong> {value.slice(split + 1).trim()}</p>
+                    : <p key={i}>{value}</p>
+            }) : items.length > 0 && (
+                <ul>{items.map((item, i) => <li key={i}>{item}</li>)}</ul>
+            )}
+        </section>
+    )
+}
+
 function Resume({ resume, title }) {
     return (
         <>
             <p className="notice">Check the AI draft for missing details or inaccurate claims before using it.</p>
             <article className="draft">
-                <h2>{resume.name || title}</h2>
-                {resume.contact && <p>{resume.contact}</p>}
-                <h3>Profile</h3>
-                <p>{resume.summary}</p>
-                {resume.sections.map(({ heading, items }, index) => (
-                    <section key={index}>
-                        <h3>{heading}</h3>
-                        <ul>{items.map((item, i) => <li key={i}>{item}</li>)}</ul>
-                    </section>
+                <header>
+                    <h2>{resume.name || title}</h2>
+                    {resume.contact && <p>{resume.contact}</p>}
+                    {resume.headline && <strong>{resume.headline}</strong>}
+                    <em>{resume.summary}</em>
+                </header>
+                {resume.sections.map((entry, index, entries) => (
+                    <div key={index}>
+                        {entries[index - 1]?.heading.toLowerCase() !== entry.heading.toLowerCase() &&
+                            <h3>{entry.heading}</h3>}
+                        <ResumeEntry entry={entry} />
+                    </div>
                 ))}
             </article>
         </>

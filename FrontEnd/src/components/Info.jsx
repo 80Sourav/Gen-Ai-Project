@@ -5,7 +5,7 @@ const pages = {
         title: "Privacy",
         items: [
             ["Your account", "ResumeLens stores your username, email and a password hash. A cookie keeps you signed in for up to a day."],
-            ["When you create a plan", "The server extracts text from your file in memory. It sends the job description and profile text to Groq for analysis. Remove sensitive information first. Groq’s data policies apply to its processing."],
+            ["When you create a plan", "The server extracts text from your file in memory. It sends the job description and profile text, including GitHub repository paths found in PDF links, to Groq for analysis. Remove sensitive information first. Groq’s data policies apply to its processing."],
             ["Saved plans", "The app stores your plan and generated résumé draft, which may include contact details. It does not save the original file or a separate copy of the input text. Open a plan and choose Delete plan to remove the saved plan and draft."]
         ]
     },
