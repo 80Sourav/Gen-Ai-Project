@@ -41,6 +41,75 @@ function completion(data) {
     return Response.json({ choices: [{ message: { content: JSON.stringify(data) } }] })
 }
 
+function rejectedGeneration() {
+    return Response.json({
+        error: {
+            type: 'invalid_request_error',
+            code: 'json_validate_failed',
+            message: 'Failed to generate JSON.',
+            failed_generation: 'private rejected output'
+        }
+    }, { status: 400 })
+}
+
+test('a Groq JSON failure triggers one validated retry within the same deadline', async t => {
+    process.env.GROQ_API_KEY = 'unit-test'
+    const input = { jobDescription: 'Backend "SDE"', profile: 'Node.js\nExpress' }
+    const calls = []
+    const warn = t.mock.method(console, 'warn', () => {})
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+        calls.push({ url, signal: options.signal, body: JSON.parse(options.body) })
+        return calls.length === 1 ? rejectedGeneration() : completion(sample)
+    })
+    const report = await analyze(input)
+    assert.equal(calls.length, 2)
+    const [first, retry] = calls
+    assert.equal(first.body.response_format.json_schema.strict, true)
+    assert.equal(first.url, retry.url)
+    assert.equal(first.signal, retry.signal)
+    assert.equal(first.body.model, retry.body.model)
+    assert.deepEqual(retry.body.response_format, { type: 'json_object' })
+    assert.ok(retry.body.messages[0].content.includes(JSON.stringify(first.body.response_format.json_schema.schema)))
+    assert.deepEqual(JSON.parse(retry.body.messages[1].content), input)
+    assert.doesNotMatch(JSON.stringify(retry.body), /private rejected output/)
+    assert.doesNotMatch(JSON.stringify(warn.mock.calls[0].arguments), /private rejected output|Node.js/)
+    assert.equal(report.preparationPlan[0].day, 1)
+    assert.deepEqual(report.resume, sample.resume)
+})
+
+test('unrelated provider failures do not spend another request', async t => {
+    process.env.GROQ_API_KEY = 'unit-test'
+    let response
+    const mock = t.mock.method(globalThis, 'fetch', async () => response)
+    for (const [status, expected] of [[400, 502], [401, 502], [429, 503], [500, 502]]) {
+        response = Response.json({ error: { code: 'invalid_request_error' } }, { status })
+        const before = mock.mock.callCount()
+        await assert.rejects(analyze({}), { status: expected })
+        assert.equal(mock.mock.callCount(), before + 1)
+    }
+})
+
+test('retry stops after two attempts and rejects malformed, truncated or invalid reports', async t => {
+    process.env.GROQ_API_KEY = 'unit-test'
+    t.mock.method(console, 'warn', () => {})
+    const responses = [
+        rejectedGeneration(),
+        Response.json({ choices: [{ message: { content: '{' } }] }),
+        Response.json({ choices: [{ finish_reason: 'length', message: { content: JSON.stringify(sample) } }] }),
+        completion({ ...sample, technicalQuestions: [] }),
+        completion({ ...sample, matchScore: 101 })
+    ]
+    let calls = 0
+    t.mock.method(globalThis, 'fetch', async () => {
+        calls++
+        return calls % 2 === 1 ? rejectedGeneration() : responses.shift()
+    })
+    for (let i = 1; i <= 5; i++) {
+        await assert.rejects(analyze({}), { status: 502 })
+        assert.equal(calls, 2 * i)
+    }
+})
+
 test('invalid provider output, throttling and timeouts produce actionable failures', async t => {
     process.env.GROQ_API_KEY = 'unit-test'
     const mock = t.mock.method(globalThis, 'fetch', async () => completion({ ...sample, matchScore: 101 }))
@@ -73,9 +142,12 @@ test('HTTP workflow with two accounts and isolated MongoDB', {
     t.mock.method(globalThis, 'fetch', async (url, options) => {
         assert.equal(url, 'https://api.groq.com/openai/v1/chat/completions')
         const body = JSON.parse(options.body)
+        prompt = JSON.parse(body.messages[1].content)
+        if (prompt.profile === 'Invalid retry') {
+            return body.response_format.type === 'json_schema' ? rejectedGeneration() : completion({ title: 'Partial' })
+        }
         assert.equal(body.response_format.json_schema.strict, true)
         assert.equal(body.response_format.json_schema.schema.additionalProperties, false)
-        prompt = JSON.parse(body.messages[1].content)
         return completion(sample)
     })
 
@@ -109,6 +181,8 @@ test('HTTP workflow with two accounts and isolated MongoDB', {
     await request('interview/', 401)
     await request('interview/', 400, a, { jobDescription: ' ', selfDescription: 'Test' })
     await request('interview/', 400, a, { jobDescription: 'Engineer' })
+    await request('interview/', 502, a, { jobDescription: 'Developer', selfDescription: 'Invalid retry' })
+    assert.deepEqual((await (await request('interview/', 200, a)).json()).interviewReports, [])
     const form = new FormData()
     form.set('jobDescription', 'Backend role')
     form.set('resume', new Blob([Buffer.alloc(5242881)]), 'cv.pdf')
