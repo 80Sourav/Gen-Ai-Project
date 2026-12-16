@@ -1,18 +1,14 @@
-const express = require ('express')
-const authcontroller = require("../controllers/auth.controller")
-const authRouter = express.Router()
-const authMiddleware = require("../middleware/auth.middleware")
+const router = require('express').Router()
+const { rateLimit } = require('express-rate-limit')
+const auth = require('../controllers/auth.controller')
+const { authUser } = require('../middleware/auth.middleware')
 
-authRouter.post("/register",authcontroller.registerUser)
-
-
-authRouter.post("/login",authcontroller.loginUser)
-
-
-authRouter.get("/logout",authcontroller.logoutUser)
-
-
-authRouter.get("/get-me",authMiddleware.authUser,authcontroller.getMe)
-
- 
-module.exports=authRouter
+const limit = rateLimit({
+    windowMs: 15 * 60 * 1000, limit: 30,
+    message: { message: 'Too many attempts. Try again in 15 minutes.' }
+})
+router.post('/register', limit, auth.registerUser)
+router.post('/login', limit, auth.loginUser)
+router.post('/logout', authUser, auth.logoutUser)
+router.get('/get-me', authUser, auth.getMe)
+module.exports = router
