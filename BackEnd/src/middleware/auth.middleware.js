@@ -1,26 +1,19 @@
-const jwt  = require("jsonwebtoken")
-const blacklistModel = require("../models/blacklist.model")
+const jwt = require('jsonwebtoken')
+const Blacklist = require('../models/blacklist.model')
+const User = require('../models/user.model')
 
-async function authUser(req,res,next){
+exports.authUser = async (req, res, next) => {
     const token = req.cookies.token
-    if(!token){
-        return res.status(401).json({message:"Unauthorized"})
+    const reject = () => res.status(401).json({ message: 'Please sign in again.' })
+    let claims
+    try {
+        claims = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] })
+    } catch {
+        return reject()
     }
-    const isBlacklisted = await blacklistModel.findOne({token:token})
-    if(isBlacklisted){
-        return res.status(401).json({message:"Token is invalid"})
-    }
-
-    try{
-        const decoded = jwt.verify(token,process.env.JWT_SECRET)
-        req.user = decoded
-        next()
-    }catch(err){
-        return res.status(401).json({message:"Invalid Token"})
-    }
-    
-    
+    if (await Blacklist.exists({ token })) return reject()
+    req.user = await User.findById(claims.id).select('username email')
+    if (!req.user) return reject()
+    req.expiresAt = new Date(claims.exp * 1000)
+    next()
 }
-
-
-module.exports = {authUser}
