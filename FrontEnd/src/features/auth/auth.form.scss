@@ -1,44 +1,29 @@
-main{
-    min-height: 100vh;
-    width: 100%;
+.auth-form {
+    max-width: 24rem;
 
-    display: flex;
-    justify-content: center;
-    align-items: center;
-
-
-    .form-container{
-        min-width: 350px;
-
-        display: flex;
-        flex-direction: column;
-        gap: 1rem;
-    }
-
-    form{
-        display: flex;
-        flex-direction: column;
-        gap: 0.75rem;
-    }
-
-    .input-group{
-        display: flex;
-        flex-direction: column;
-
+    form, label {
+        display: grid;
         gap: 0.5rem;
-
-
-        input{
-            border: none;
-            outline: none;
-            padding-inline: 1rem;
-            padding-block: 0.75rem;
-            border-radius: 0.75rem;
-        }
     }
 
-    a{
-        color: #e1034d;
-        text-decoration: none;
+    form {
+        gap: 1.125rem;
+    }
+
+    .button {
+        margin-top: 0.25rem;
+    }
+
+    > p {
+        margin-top: 0.875rem;
+        font-size: 0.9375rem;
+        color: var(--muted);
+    }
+
+    a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 2.75rem;
+        color: var(--ink);
     }
 }

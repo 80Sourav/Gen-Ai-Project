@@ -1,59 +1,27 @@
-import axios from "axios";
+import api from "../../../api"
 
-const api = axios.create({
-    baseURL: "http://localhost:3000",
-    withCredentials: true,
-})
-
-
-/**
- * @description Service to generate interview report based on user self description, resume and job description.
- */
-export const generateInterviewReport = async ({ jobDescription, selfDescription, resumeFile }) => {
-
-    const formData = new FormData()
-    formData.append("jobDescription", jobDescription)
-    formData.append("selfDescription", selfDescription)
-    if (resumeFile) formData.append("resume", resumeFile)
-
-    const response = await api.post("/api/interview/", formData, {
-        headers: {
-            "Content-Type": "multipart/form-data"
-        }
-    })
-
-    return response.data
-
+export async function generateInterviewReport({ jobDescription, selfDescription, resumeFile }) {
+    const form = new FormData()
+    form.append("jobDescription", jobDescription)
+    if (selfDescription) form.append("selfDescription", selfDescription)
+    if (resumeFile) form.append("resume", resumeFile)
+    return (await api.post("/api/interview/", form)).data
 }
 
+export async function getInterviewReportById(id) {
+    return (await api.get('/api/interview/report/' + encodeURIComponent(id))).data
+}
 
-/**
- * @description Service to get interview report by interviewId.
- */
-export const getInterviewReportById = async (interviewId) => {
-    const response = await api.get(`/api/interview/report/${interviewId}`)
+export async function getAllInterviewReports() {
+    return (await api.get("/api/interview/")).data
+}
 
+export async function generateResumePdf({ interviewReportId }) {
+    const response = await api.post('/api/interview/resume/pdf/' + encodeURIComponent(interviewReportId),
+        null, { responseType: "blob" })
     return response.data
 }
 
-
-/**
- * @description Service to get all interview reports of logged in user.
- */
-export const getAllInterviewReports = async () => {
-    const response = await api.get("/api/interview/")
-
-    return response.data
-}
-
-
-/**
- * @description Service to generate resume pdf based on user self description, resume content and job description.
- */
-export const generateResumePdf = async ({ interviewReportId }) => {
-    const response = await api.post(`/api/interview/resume/pdf/${interviewReportId}`, null, {
-        responseType: "blob"
-    })
-
-    return response.data
+export async function deleteReport(id) {
+    await api.delete('/api/interview/report/' + encodeURIComponent(id))
 }
