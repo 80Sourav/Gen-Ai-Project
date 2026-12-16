@@ -1,11 +1,21 @@
 const { z } = require('zod')
 const RequestError = require('./errors')
 
+const { repository, sourceRepositories } = require('./resumeLinks')
+
 const line = z.string().trim().min(1).max(1200)
 const heading = z.string().trim().min(1).max(150)
 const questions = z.array(z.object({
     question: line, intention: line, answer: line
 })).min(1).max(10)
+
+// Repeat the heading for each project, school or job. Blank optional fields
+// also let the existing JSON fallback accept a plain heading and bullet list.
+const extra = z.string().trim().max(300).default('')
+const entry = z.object({
+    heading, label: extra, detail: extra, location: extra, date: extra, url: extra,
+    items: z.array(line).max(10)
+}).refine(value => value.items.length || value.label || value.detail)
 
 const schema = z.object({
     title: heading,
@@ -23,10 +33,9 @@ const schema = z.object({
     resume: z.object({
         name: z.string().trim().max(120),
         contact: z.string().trim().max(300),
+        headline: extra,
         summary: line,
-        sections: z.array(z.object({
-            heading, items: z.array(line).min(1).max(10)
-        })).min(1).max(8)
+        sections: z.array(entry).min(1).max(16)
     })
 })
 
@@ -34,7 +43,7 @@ const schema = z.object({
 const output = z.toJSONSchema(schema, {
     reused: 'inline',
     override({ jsonSchema }) {
-        for (const key of ['minLength', 'maxLength', 'minItems', 'maxItems', 'minimum', 'maximum']) {
+        for (const key of ['default', 'minLength', 'maxLength', 'minItems', 'maxItems', 'minimum', 'maximum']) {
             delete jsonSchema[key]
         }
     }
@@ -50,8 +59,15 @@ const instructions = [
     'Use conditional examples when experience is missing. Give an ordered 5-day preparation plan with 2 tasks per day.',
     'Draft a concise, one-page résumé targeted to the role. Only use facts from the profile, never copy',
     'requirements into qualifications. Never invent names, contacts, dates, employers, metrics or achievements.',
-    'Use empty strings for missing name or contact. Include a summary and at least one relevant section',
-    'such as Skills, Projects, Education or Experience with short plain-text items. No markdown.',
+    'Keep the original section order, names, dates, GPA, numbers and project associations. Do not omit achievements.',
+    'Separate supplied contact details with |. Use the original professional headline if present.',
+    'Use availability as the summary if given, otherwise one short factual sentence. Leave missing fields empty.',
+    'Write one section record per school, project or job. Repeat its heading exactly to group related records.',
+    'Education: label is the institution, detail is the degree and GPA, location and date go on the right.',
+    'Projects: label is the project title, detail is its technology list, url is its exact supplied GitHub repository.',
+    'Never guess a URL. Leave url empty when the association is unclear. Use items for concise accomplishments.',
+    'Experience: label is the employer, detail is the role. Skills: one record with items like Languages: Java, C.',
+    'Use plain items for other lists. Do not include bullet symbols. Use empty strings or empty arrays as needed.',
     'If evidence is sparse, state limitations in the rationale and use only the supplied facts in the résumé.'
 ].join(' ')
 
@@ -111,6 +127,10 @@ async function analyze(input) {
         const choice = data.choices?.[0]
         if (choice?.finish_reason && choice.finish_reason !== 'stop') throw new Error('Incomplete generation')
         const report = schema.parse(JSON.parse(choice?.message?.content))
+        const sources = new Map(sourceRepositories(input.profile || '').map(url => [url.toLowerCase(), url]))
+        for (const section of report.resume.sections) {
+            section.url = sources.get(repository(section.url).toLowerCase()) || ''
+        }
         report.preparationPlan = report.preparationPlan.map((day, index) => ({ ...day, day: index + 1 }))
         return report
     } catch (error) {

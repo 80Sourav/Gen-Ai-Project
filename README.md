@@ -4,6 +4,14 @@ Compare a résumé or short profile with a job description. ResumeLens AI genera
 
 Use **My plans** to revisit a report, preview the draft, download a PDF or delete a plan. Scores are estimates. Verify every claim before applying.
 
+## Résumé downloads
+
+The Résumé tab and PDF use a single-column template with a centered heading, ruled sections, grouped skills and distinct project titles. The PDF uses US Letter pages with an embedded Tinos serif font. Longer drafts continue on a second page when needed. Line breaks in the responsive preview vary by screen size.
+
+New analyses can store separate education dates, locations, technology lists and repository links. Only GitHub repository paths present in the supplied profile text or linked in a PDF are eligible for project links. Check that the model associated each link with the right project. DOCX uploads need visible repository URLs.
+
+Older saved plans download in the same template using the information already stored. Generate a new plan to populate the additional fields. Uploads supply content for this template. The app does not retain the source document or reproduce arbitrary uploaded designs.
+
 ## Run locally
 
 Use Node.js 24, npm, MongoDB and a [Groq API key](https://console.groq.com/keys). The React client and Express server run on separate ports in development. In production, Express serves both on one HTTPS origin.

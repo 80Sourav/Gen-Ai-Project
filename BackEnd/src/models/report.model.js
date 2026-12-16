@@ -14,8 +14,12 @@ const reportSchema = new mongoose.Schema({
     resume: {
         name: String,
         contact: String,
+        headline: String,
         summary: String,
-        sections: [{ _id: false, heading: String, items: [String] }]
+        sections: [{
+            _id: false, heading: String, label: String, detail: String,
+            location: String, date: String, url: String, items: [String]
+        }]
     }
 }, { timestamps: true, versionKey: false })
 

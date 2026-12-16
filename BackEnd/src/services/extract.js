@@ -2,12 +2,17 @@ const { Worker, isMainThread, parentPort, workerData } = require('node:worker_th
 const RequestError = require('./errors')
 
 async function readPdf(bytes) {
-    const { getDocumentProxy, extractText } = await import('unpdf')
+    const { getDocumentProxy, extractText, extractLinks } = await import('unpdf')
     const document = await getDocumentProxy(bytes, { isEvalSupported: false })
     try {
         if (document.numPages > 15) throw new Error('Page limit')
         const { text } = await extractText(document, { mergePages: true })
-        return text
+        // "GitHub" labels often carry the actual repository only in an annotation.
+        const { repository } = require('./resumeLinks')
+        const annotations = await extractLinks(document).catch(() => ({ links: [] }))
+        const urls = annotations.links.flat().map(repository).filter(Boolean)
+        const missing = [...new Set(urls)].filter(url => !text.includes(url)).slice(0, 12)
+        return missing.length ? text + '\nRepository links: ' + missing.join(' ') : text
     } finally {
         await document.loadingTask.destroy()
     }
