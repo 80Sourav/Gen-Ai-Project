@@ -189,6 +189,82 @@ test('only source repositories survive generation, including after JSON retry', 
     assert.equal(report.resume.sections[0].date, 'Expected 2028')
 })
 
+test('provider rejection followed by differently formatted JSON returns a validated report', async t => {
+    process.env.GROQ_API_KEY = 'unit-test'
+    const response = {
+        ...sample,
+        matchScore: '72%',
+        skillGaps: [{ skill: 'Docker', severity: 'Medium ' }],
+        preparationPlan: [{ focus: 'Express', tasks: 'Test an endpoint' }],
+        resume: {
+            summary: sample.resume.summary, headline: null, name: null,
+            contact: ['test@example.com', 'github.com/example'],
+            sections: [
+                { heading: 'Education', label: 'Example College', date: 2028, location: null },
+                { heading: 'Experience', label: '', detail: '', items: [] },
+                { heading: 'Projects', detail: ['Node.js', 'Express'], items: ['Built an API.', ''] }
+            ]
+        }
+    }
+    const mock = t.mock.method(globalThis, 'fetch', async () => completion({ interviewReport: response }))
+    mock.mock.mockImplementationOnce(async () => rejectedGeneration())
+    const report = await analyze({ profile: 'Test' })
+    assert.equal(mock.mock.callCount(), 2)
+    assert.equal(report.matchScore, 72)
+    assert.equal(report.skillGaps[0].severity, 'medium')
+    assert.deepEqual(report.preparationPlan[0].tasks, ['Test an endpoint'])
+    assert.equal(report.resume.name, '')
+    assert.equal(report.resume.contact, 'test@example.com | github.com/example')
+    assert.equal(report.resume.sections.length, 2)
+    assert.equal(report.resume.sections[0].date, '2028')
+    assert.deepEqual(report.resume.sections[0].items, [])
+    assert.deepEqual(report.resume.sections[1].items, ['Built an API.'])
+    assert.equal(report.resume.sections[1].detail, 'Node.js, Express')
+    const pdf = await render(report)
+    assert.match(await extract({ originalname: 'cv.pdf', buffer: pdf }), /Example College/)
+})
+
+test('local validation retries once with field paths and no generated values', async t => {
+    process.env.GROQ_API_KEY = 'unit-test'
+    const logs = t.mock.method(console, 'warn', () => {})
+    const mock = t.mock.method(globalThis, 'fetch', async () => completion(sample))
+    mock.mock.mockImplementationOnce(async () => completion({
+        ...sample, technicalQuestions: [{ question: 'Private content', intention: 'Test', answer: ' ' }]
+    }))
+    const report = await analyze({ profile: 'Original input' })
+    assert.equal(report.matchScore, 72)
+    assert.equal(mock.mock.callCount(), 2)
+    const first = mock.mock.calls[0].arguments[1]
+    const second = mock.mock.calls[1].arguments[1]
+    assert.equal(first.signal, second.signal)
+    const retry = JSON.parse(second.body)
+    assert.match(retry.messages[0].content, /technicalQuestions\.0\.answer \(too_small\)/)
+    assert.doesNotMatch(second.body, /Private content/)
+    assert.doesNotMatch(JSON.stringify(logs.mock.calls[0].arguments), /Private content|Original input/)
+})
+
+test('unsafe coercions and missing content still fail with private field diagnostics', async t => {
+    process.env.GROQ_API_KEY = 'unit-test'
+    const logs = t.mock.method(console, 'warn', () => {})
+    const invalid = [
+        ...['101%', '72/90', true, null, ''].map(matchScore => ({ ...sample, matchScore })),
+        { ...sample, resume: { ...sample.resume, sections: [{ heading: 'Empty', items: [] }] } },
+        { ...sample, resume: { ...sample.resume, sections: [{ heading: 'Skills', items: [{ value: 'private' }] }] } },
+        { ...sample, skillGaps: [{ skill: 'Docker', severity: 'private' }] }
+    ]
+    let count = 0
+    t.mock.method(globalThis, 'fetch', async () => ++count % 2 ? rejectedGeneration() : completion(invalid.shift()))
+    const cases = invalid.length
+    for (let i = 0; i < cases; i++) {
+        await assert.rejects(analyze({ profile: 'private' }), { status: 502 })
+        assert.equal(count, 2 * (i + 1))
+    }
+    const output = JSON.stringify(logs.mock.calls.map(call => call.arguments))
+    assert.match(output, /Analysis validation failed \[json_object\]/)
+    assert.match(output, /skillGaps\.0\.severity \(invalid_value\)/)
+    assert.doesNotMatch(output, /private|example\.com|Docker|failed_generation/)
+})
+
 test('HTTP workflow with two accounts and isolated MongoDB', {
     skip: !process.env.TEST_MONGO_URI && 'Set TEST_MONGO_URI to run the database integration test'
 }, async t => {
