@@ -1,91 +1,71 @@
-import { getAllInterviewReports, generateInterviewReport, getInterviewReportById, generateResumePdf } from "../services/interview.api"
-import { useContext, useEffect } from "react"
+import { useContext, useEffect, useState } from "react"
+import { useParams, useSearchParams } from "react-router"
 import { InterviewContext } from "../interview.context"
-import { useParams } from "react-router"
-
+import {
+    getAllInterviewReports, generateInterviewReport, getInterviewReportById, generateResumePdf
+} from "../services/interview.api"
 
 export const useInterview = () => {
-
-    const context = useContext(InterviewContext)
+    const { report, setReport, reports, setReports } = useContext(InterviewContext)
     const { interviewId } = useParams()
+    const [params] = useSearchParams()
+    const viewingPlans = !interviewId && params.get("view") === "plans"
+    const [error, setError] = useState("")
+    const [loading, setLoading] = useState(false)
 
-    if (!context) {
-        throw new Error("useInterview must be used within an InterviewProvider")
-    }
-
-    const { loading, setLoading, report, setReport, reports, setReports } = context
-
-    const generateReport = async ({ jobDescription, selfDescription, resumeFile }) => {
-        setLoading(true)
-        let response = null
-        try {
-            response = await generateInterviewReport({ jobDescription, selfDescription, resumeFile })
-            setReport(response.interviewReport)
-        } catch (error) {
-            console.log(error)
-        } finally {
-            setLoading(false)
-        }
-
-        return response.interviewReport
-    }
-
-    const getReportById = async (interviewId) => {
-        setLoading(true)
-        let response = null
-        try {
-            response = await getInterviewReportById(interviewId)
-            setReport(response.interviewReport)
-        } catch (error) {
-            console.log(error)
-        } finally {
-            setLoading(false)
-        }
-        return response.interviewReport
-    }
-
-    const getReports = async () => {
-        setLoading(true)
-        let response = null
-        try {
-            response = await getAllInterviewReports()
-            setReports(response.interviewReports)
-        } catch (error) {
-            console.log(error)
-        } finally {
-            setLoading(false)
-        }
-
-        return response.interviewReports
-    }
-
-    const getResumePdf = async (interviewReportId) => {
-        setLoading(true)
-        let response = null
-        try {
-            response = await generateResumePdf({ interviewReportId })
-            const url = window.URL.createObjectURL(new Blob([ response ], { type: "application/pdf" }))
-            const link = document.createElement("a")
-            link.href = url
-            link.setAttribute("download", `resume_${interviewReportId}.pdf`)
-            document.body.appendChild(link)
-            link.click()
-        }
-        catch (error) {
-            console.log(error)
-        } finally {
-            setLoading(false)
-        }
-    }
-
+    // Fetch only the requested view. A newly created plan is already in context.
     useEffect(() => {
-        if (interviewId) {
-            getReportById(interviewId)
-        } else {
-            getReports()
+        let active = true
+
+        async function load() {
+            setError("")
+            if (!viewingPlans && (!interviewId || report?._id === interviewId)) {
+                setLoading(false)
+                return
+            }
+
+            setLoading(true)
+            try {
+                if (viewingPlans) {
+                    const data = await getAllInterviewReports()
+                    if (!Array.isArray(data.interviewReports)) throw new Error("Missing plan history.")
+                    if (active) setReports(data.interviewReports)
+                } else {
+                    const data = await getInterviewReportById(interviewId)
+                    if (data.interviewReport?._id !== interviewId) throw new Error("Missing interview plan.")
+                    if (active) setReport(data.interviewReport)
+                }
+            } catch {
+                if (active) setError(viewingPlans
+                    ? "Your saved plans are unavailable right now. Please try again later."
+                    : "Unable to open this plan. It may be unavailable or no longer exist.")
+            } finally {
+                if (active) setLoading(false)
+            }
         }
-    }, [ interviewId ])
 
-    return { loading, report, reports, generateReport, getReportById, getReports, getResumePdf }
+        load()
+        return () => { active = false }
+    }, [interviewId, viewingPlans, report?._id, setReport, setReports])
 
+    async function generateReport(details) {
+        const { interviewReport } = await generateInterviewReport(details)
+        if (!interviewReport?._id) throw new Error("Missing interview plan.")
+        // Some responses only contain the ID. Let the detail view fetch those plans.
+        setReport(interviewReport.technicalQuestions ? interviewReport : null)
+        setReports(null)
+        return interviewReport
+    }
+
+    async function getResumePdf(interviewReportId) {
+        const pdf = await generateResumePdf({ interviewReportId })
+        const url = URL.createObjectURL(pdf)
+        const link = document.createElement("a")
+        link.href = url
+        link.download = `resume_${interviewReportId}.pdf`
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(url), 1000)
+    }
+
+    return { loading, error, report, reports, viewingPlans, generateReport, getResumePdf }
 }

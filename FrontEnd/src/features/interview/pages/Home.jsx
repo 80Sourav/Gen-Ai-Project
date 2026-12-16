@@ -1,208 +1,153 @@
-import React, { useState, useRef } from 'react'
+import { useState } from "react"
+import { Link, useNavigate } from "react-router"
+import { useInterview } from "../hooks/useInterview"
 import "../style/home.scss"
-import { useInterview } from '../hooks/useInterview.js'
-import { useNavigate } from 'react-router'
 
-const MAX_RESUME_SIZE = 5 * 1024 * 1024
+const JOB_LIMIT = 5000
+const MAX_FILE_SIZE = 5 * 1024 * 1024
 
-const Home = () => {
-
-    const { loading, generateReport,reports } = useInterview()
-    const [ jobDescription, setJobDescription ] = useState("")
-    const [ selfDescription, setSelfDescription ] = useState("")
-    const resumeInputRef = useRef()
-
-    const [resumeFile, setResumeFile] = useState(null)
-    const [resumeError, setResumeError] = useState("")
-
-    const [showProfileError, setShowProfileError] = useState(false)
-
-    const selectResume = (files) => {
-        if (!files.length) return
-
-        const file = files[0]
-        let error = ""
-        if (files.length !== 1) {
-            error = "Choose one resume at a time."
-        } else if (!/\.(pdf|docx)$/i.test(file.name)) {
-            error = "Choose a PDF or DOCX file."
-        } else if (file.size > MAX_RESUME_SIZE) {
-            error = "Choose a file no larger than 5 MB."
-        }
-
-        setShowProfileError(false)
-        setResumeError(error)
-        setResumeFile(error ? null : file)
-    }
-
-    const navigate = useNavigate()
-
-    const handleGenerateReport = async () => {
-        if (!resumeFile && !selfDescription.trim()) {
-            setShowProfileError(true)
-            return
-        }
-        const data = await generateReport({ jobDescription, selfDescription, resumeFile })
-        navigate(`/interview/${data._id}`)
-    }
-
-    if (loading) {
-        return (
-            <main className='loading-screen'>
-                <h1>Loading your interview plan...</h1>
-            </main>
-        )
-    }
-
+function PlanHistory({ loading, error, reports }) {
     return (
-        <div className='home-page'>
-
-            {/* Page Header */}
-            <header className='page-header'>
-                <h1>Create Your Custom <span className='highlight'>Interview Plan</span></h1>
-                <p>Let our AI analyze the job requirements and your unique profile to build a winning strategy.</p>
+        <section>
+            <header className="page-heading">
+                <h1>My plans</h1>
+                <p>Revisit your interview questions and study plan.</p>
             </header>
-
-            {/* Main Card */}
-            <div className='interview-card'>
-                <div className='interview-card__body'>
-
-                    {/* Left Panel - Job Description */}
-                    <div className='panel panel--left'>
-                        <div className='panel__header'>
-                            <span className='panel__icon'>
-                                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2" /><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" /></svg>
-                            </span>
-                            <h2>Target Job Description</h2>
-                            <span className='badge badge--required'>Required</span>
-                        </div>
-                        <textarea
-                            onChange={(e) => { setJobDescription(e.target.value) }}
-                            className='panel__textarea'
-                            placeholder={`Paste the full job description here...\ne.g. 'Senior Frontend Engineer at Google requires proficiency in React, TypeScript, and large-scale system design...'`}
-                            maxLength={5000}
-                        />
-                        <div className='char-counter'>0 / 5000 chars</div>
-                    </div>
-
-                    {/* Vertical Divider */}
-                    <div className='panel-divider' />
-
-                    {/* Right Panel - Profile */}
-                    <div className='panel panel--right'>
-                        <div className='panel__header'>
-                            <span className='panel__icon'>
-                                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
-                            </span>
-                            <h2>Your Profile</h2>
-                        </div>
-
-                        {/* Upload Resume */}
-                        <div className='upload-section'>
-                            <label className='section-label'>
-                                Upload Resume
-                                <span className='badge badge--best'>Best Results</span>
-                            </label>
-                            <input
-                                ref={resumeInputRef}
-                                hidden type='file' id='resume' name='resume' accept='.pdf,.docx'
-                                onChange={(event) => {
-                                    selectResume(event.target.files)
-                                    event.target.value = ""
-                                }}
-                            />
-                            <button
-                                type='button'
-                                className='dropzone'
-                                onClick={() => resumeInputRef.current.click()}
-                                onDragOver={(event) => event.preventDefault()}
-                                onDrop={(event) => {
-                                    event.preventDefault()
-                                    selectResume(event.dataTransfer.files)
-                                }}
-                            >
-                                <span className='dropzone__icon'>
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 16 12 12 8 16" /><line x1="12" y1="12" x2="12" y2="21" /><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3" /></svg>
+            {error ? <p role="alert">{error}</p> : loading || !reports ? (
+                <p role="status">Loading your plans…</p>
+            ) : reports.length === 0 ? (
+                <p>You have no saved plans yet. <Link to="/">Create your first plan</Link></p>
+            ) : (
+                <ul className="plan-history">
+                    {reports.map(plan => (
+                        <li key={plan._id}>
+                            <Link to={`/interview/${plan._id}`}>
+                                <span>
+                                    <strong>{plan.title || "Interview plan"}</strong>
+                                    {plan.createdAt && <time dateTime={plan.createdAt}>
+                                        {new Date(plan.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}
+                                    </time>}
                                 </span>
-                                <span className='dropzone__title' aria-live='polite'>
-                                    {resumeFile ? resumeFile.name : "Click to upload or drag & drop"}
-                                </span>
-                                <span className='dropzone__subtitle'>
-                                    {resumeFile && "Click to replace · "}PDF or DOCX (max 5 MB)
-                                </span>
-                            </button>
-                            {resumeFile && (
-                                <button type='button' className='remove-resume' onClick={() => setResumeFile(null)}>
-                                    Remove resume
-                                </button>
-                            )}
-                            {showProfileError && !selfDescription.trim() && !resumeError && (
-                                <p className='resume-error' role='alert'>Choose a resume or enter a self-description.</p>
-                            )}
-                            {resumeError && <p className='resume-error' role='alert'>{resumeError}</p>}
-                        </div>
-
-                        {/* OR Divider */}
-                        <div className='or-divider'><span>OR</span></div>
-
-                        {/* Quick Self-Description */}
-                        <div className='self-description'>
-                            <label className='section-label' htmlFor='selfDescription'>Quick Self-Description</label>
-                            <textarea
-                                onChange={(e) => { setSelfDescription(e.target.value) }}
-                                id='selfDescription'
-                                name='selfDescription'
-                                className='panel__textarea panel__textarea--short'
-                                placeholder="Briefly describe your experience, key skills, and years of experience if you don't have a resume handy..."
-                            />
-                        </div>
-
-                        {/* Info Box */}
-                        <div className='info-box'>
-                            <span className='info-box__icon'>
-                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" stroke="#1a1f27" strokeWidth="2" /><line x1="12" y1="16" x2="12.01" y2="16" stroke="#1a1f27" strokeWidth="2" /></svg>
-                            </span>
-                            <p>Either a <strong>Resume</strong> or a <strong>Self Description</strong> is required to generate a personalized plan.</p>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Card Footer */}
-                <div className='interview-card__footer'>
-                    <span className='footer-info'>AI-Powered Strategy Generation &bull; Approx 30s</span>
-                    <button
-                        onClick={handleGenerateReport}
-                        className='generate-btn'>
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6z" /></svg>
-                        Generate My Interview Strategy
-                    </button>
-                </div>
-            </div>
-
-            {/* Recent Reports List */}
-            {reports.length > 0 && (
-                <section className='recent-reports'>
-                    <h2>My Recent Interview Plans</h2>
-                    <ul className='reports-list'>
-                        {reports.map(report => (
-                            <li key={report._id} className='report-item' onClick={() => navigate(`/interview/${report._id}`)}>
-                                <h3>{report.title || 'Untitled Position'}</h3>
-                                <p className='report-meta'>Generated on {new Date(report.createdAt).toLocaleDateString()}</p>
-                                <p className={`match-score ${report.matchScore >= 80 ? 'score--high' : report.matchScore >= 60 ? 'score--mid' : 'score--low'}`}>Match Score: {report.matchScore}%</p>
-                            </li>
-                        ))}
-                    </ul>
-                </section>
+                                {plan.matchScore != null && <span>{plan.matchScore}% match</span>}
+                            </Link>
+                        </li>
+                    ))}
+                </ul>
             )}
-
-            {/* Page Footer */}
-            <footer className='page-footer'>
-                <a href='#'>Privacy Policy</a>
-                <a href='#'>Terms of Service</a>
-                <a href='#'>Help Center</a>
-            </footer>
-        </div>
+        </section>
     )
 }
 
-export default Home
+export default function Home() {
+    const { viewingPlans, loading, error, reports, generateReport } = useInterview()
+    const [jobDescription, setJobDescription] = useState("")
+    const [selfDescription, setSelfDescription] = useState("")
+    const [fileMode, setFileMode] = useState(false)
+    const [resumeFile, setResumeFile] = useState(null)
+    const [pending, setPending] = useState(false)
+    const [message, setMessage] = useState("")
+    const navigate = useNavigate()
+
+    function selectResume(files) {
+        const file = files[0]
+        if (!file) return
+        if (files.length !== 1 || !/\.(pdf|docx)$/i.test(file.name) || file.size === 0 || file.size > MAX_FILE_SIZE) {
+            setResumeFile(null)
+            setMessage("Choose one non-empty PDF or DOCX file up to 5 MB.")
+            return
+        }
+        setResumeFile(file)
+        setMessage("")
+    }
+
+    async function submit(event) {
+        event.preventDefault()
+        if (!jobDescription.trim()) return setMessage("Enter the job description.")
+        if (fileMode && !resumeFile) return setMessage("Choose a résumé or write a summary.")
+        if (!fileMode && !selfDescription.trim()) return setMessage("Describe your experience or use a résumé file.")
+
+        setPending(true)
+        setMessage("")
+        try {
+            const plan = await generateReport({
+                jobDescription: jobDescription.trim(),
+                selfDescription: fileMode ? "" : selfDescription.trim(),
+                resumeFile: fileMode ? resumeFile : null
+            })
+            navigate(`/interview/${plan._id}`)
+        } catch (err) {
+            setMessage(err.response?.data?.message || "We couldn't create your plan right now. Your entries are still here. Please try again later.")
+        } finally {
+            setPending(false)
+        }
+    }
+
+    if (viewingPlans) return <PlanHistory loading={loading} error={error} reports={reports} />
+
+    return (
+        <>
+            <header className="page-heading">
+                <h1>Create an interview plan</h1>
+                <p>Add the job description and your experience to get résumé feedback, practice questions and a study plan.</p>
+            </header>
+            <form className="plan-form" onSubmit={submit} aria-busy={pending}>
+                <fieldset disabled={pending}>
+                    <div>
+                        <div className="field-heading">
+                            <label htmlFor="jobDescription">Job description</label>
+                            <span className="counter">{jobDescription.length} / {JOB_LIMIT.toLocaleString("en-US")}</span>
+                        </div>
+                        <textarea id="jobDescription" name="jobDescription" required maxLength={JOB_LIMIT}
+                            value={jobDescription} onChange={event => setJobDescription(event.target.value)}
+                            placeholder="Paste the role and requirements" />
+                    </div>
+                    <div>
+                        <div className="field-heading">
+                            <label htmlFor={fileMode ? "resume" : "selfDescription"}>
+                                {fileMode ? "Your résumé" : "Your experience"}
+                            </label>
+                            <button type="button" className="text-action" onClick={() => {
+                                setFileMode(!fileMode)
+                                setMessage("")
+                            }}>
+                                {fileMode ? "Write a summary" : "Use a résumé file"}
+                            </button>
+                        </div>
+                        {fileMode ? (
+                            <div className="resume-input" onDragOver={event => event.preventDefault()}
+                                onDrop={event => {
+                                    event.preventDefault()
+                                    if (!pending) selectResume(event.dataTransfer.files)
+                                }}>
+                                <span id="resume-help">Drop one PDF or DOCX here, up to 5 MB</span>
+                                <label className="text-action">
+                                    {resumeFile ? "Replace file" : "Choose file"}
+                                    <input type="file" id="resume" name="resume" accept=".pdf,.docx"
+                                        aria-describedby="resume-help resume-name" onChange={event => {
+                                            selectResume(event.target.files)
+                                            event.target.value = ""
+                                        }} />
+                                </label>
+                                <span id="resume-name" role="status">{resumeFile?.name}</span>
+                                {resumeFile && <button type="button" className="text-action" onClick={() => {
+                                    setResumeFile(null)
+                                    setMessage("")
+                                }}>Remove résumé</button>}
+                            </div>
+                        ) : (
+                            <textarea id="selfDescription" name="selfDescription" maxLength={10000} required
+                                value={selfDescription} onChange={event => setSelfDescription(event.target.value)}
+                                placeholder="Describe a project, your skills and your role" />
+                        )}
+                    </div>
+                </fieldset>
+                <p className="notice">Groq processes your job description and profile text. Your plan and résumé draft
+                    are saved to your account. <Link to="/privacy">How your data is used</Link></p>
+                {message && <p role="alert">{message}</p>}
+                <button className="button" disabled={pending}>
+                    {pending ? "Creating your plan…" : "Create interview plan"}
+                </button>
+            </form>
+        </>
+    )
+}
